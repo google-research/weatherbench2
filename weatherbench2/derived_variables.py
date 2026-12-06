@@ -121,12 +121,18 @@ def _d_dy(field: xr.DataArray) -> xr.DataArray:
   return field.differentiate('latitude') / _METERS_PER_DEGREE
 
 
+def _metric_term(field: xr.DataArray) -> xr.DataArray:
+  """Spherical vector correction away from the geographic poles."""
+  phi = np.deg2rad(field.coords['latitude'])
+  return _zero_poles(field * np.tan(phi) / schema.EARTH_RADIUS_M)
+
+
 def _divergence(u: xr.DataArray, v: xr.DataArray) -> xr.DataArray:
-  return _d_dx(u) + _d_dy(v)
+  return _d_dx(u) + _d_dy(v) - _metric_term(v)
 
 
 def _curl(u: xr.DataArray, v: xr.DataArray) -> xr.DataArray:
-  return _d_dx(v) - _d_dy(u)
+  return _d_dx(v) - _d_dy(u) + _metric_term(u)
 
 
 @dataclasses.dataclass

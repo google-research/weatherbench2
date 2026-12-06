@@ -82,6 +82,46 @@ def make_multispectral_dataset(
 
 class DerivedVariablesTest(absltest.TestCase):
 
+  def testWindVorticityPolarAxisRotation(self):
+    # Solid rotation about the polar axis has vorticity 2 * omega * sin(phi).
+    latitude = np.arange(-61.0, 62.0)
+    phi = np.deg2rad(latitude)
+    speed = 20.0
+    u = speed * np.cos(phi[:, None]) * np.ones(3)
+    v = np.zeros_like(u)
+    wind = xr.Dataset(
+        {
+            'u_component_of_wind': (('latitude', 'longitude'), u),
+            'v_component_of_wind': (('latitude', 'longitude'), v),
+        },
+        coords={'latitude': latitude, 'longitude': [44.0, 45.0, 46.0]},
+    )
+    result = dvs.WindVorticity().compute(wind)
+    expected = 2 * speed * np.sin(phi) / schema.EARTH_RADIUS_M
+    # Exclude one-sided derivatives at the boundaries.
+    np.testing.assert_allclose(
+        result.values[1:-1, 1], expected[1:-1], rtol=0, atol=1e-9
+    )
+
+  def testWindDivergenceEquatorialAxisRotation(self):
+    # Rotation about the x axis has nonzero meridional flow and no divergence.
+    latitude = np.arange(61.0, -62.0, -1.0)
+    longitude = np.array([44.0, 45.0, 46.0])
+    phi, lam = np.meshgrid(
+        np.deg2rad(latitude), np.deg2rad(longitude), indexing='ij'
+    )
+    u = -20.0 * np.sin(phi) * np.cos(lam)
+    v = 20.0 * np.sin(lam)
+    wind = xr.Dataset(
+        {
+            'u_component_of_wind': (('latitude', 'longitude'), u),
+            'v_component_of_wind': (('latitude', 'longitude'), v),
+        },
+        coords={'latitude': latitude, 'longitude': longitude},
+    )
+    result = dvs.WindDivergence().compute(wind)
+    np.testing.assert_allclose(result.values[1:-1, 1], 0, atol=1e-9)
+
   def testWindSpeed(self):
     dataset = xr.Dataset(
         {
