@@ -12,8 +12,8 @@
     :toctree: _autosummary
 
     metrics.Metric
-    metrics.RMSE
-    metrics.WindVectorRMSE
+    metrics.RMSESqrtBeforeTimeAvg
+    metrics.WindVectorRMSESqrtBeforeTimeAvg
     metrics.MSE
     metrics.SpatialMSE
     metrics.MAE
@@ -21,8 +21,13 @@
     metrics.Bias
     metrics.SpatialBias
     metrics.ACC
-    metrics.SEEPS
     metrics.SpatialSEEPS
+
+.. autosummary::
+    :toctree: _autosummary
+    :template: inherited-class.rst
+
+    metrics.SEEPS
 ```
 
 ### Probabilistic Metrics
@@ -37,10 +42,10 @@
     metrics.SpatialCRPSSpread
     metrics.CRPSSkill
     metrics.SpatialCRPSSkill
-    metrics.EnsembleStddev
+    metrics.EnsembleStddevSqrtBeforeTimeAvg
     metrics.EnsembleVariance
     metrics.SpatialEnsembleVariance
-    metrics.EnsembleMeanRMSE
+    metrics.EnsembleMeanRMSESqrtBeforeTimeAvg
     metrics.EnsembleMeanMSE
     metrics.SpatialEnsembleMeanMSE
     metrics.EnergyScore
