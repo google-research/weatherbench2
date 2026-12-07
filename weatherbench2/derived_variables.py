@@ -181,7 +181,8 @@ class VerticalVelocity(_3DWindVariable):
   r"""Compute vertical wind velocity, assuming the hydrostatic approximation.
 
   To calculate ω, we integrate the continuity equation [1] in pressure
-  coordinates:
+  coordinates::
+
     ∇_p · u + ∂ω/∂p = 0
     ω = -∫ dp ∇_p · u
 
@@ -534,37 +535,28 @@ class PrecipitationAccumulation(DerivedVariable):
 class ZonalEnergySpectrum(DerivedVariable):
   """Energy spectrum along the zonal direction.
 
-  Given dataset with longitude dimension, this class computes spectral energy as
-  a function of wavenumber (as a dim). wavelength and frequency are also present
-  as coords with units "1 / m" and "m" respectively. Only non-negative
-  frequencies are included.
+  For each latitude, compute a one-sided spectrum along uniform longitudes.
+  The output is indexed by zonal wavenumber, with frequency in inverse meters
+  and wavelength in meters.
 
-  Let f[l], l = 0,..., L - 1, be dataset values along a zonal circle of constant
-  latitude, with circumference C (m).  The DFT is
-    F[k] = (1 / L) Σₗ f[l] exp(-i2πkl/L)
-  The energy spectrum is then set to
-    S[0] = C |F[0]|²,
-    S[k] = 2 C |F[k]|², k > 0, to account for positive and negative frequencies.
+  Let L be the number of longitude samples around a circle of circumference
+  C. The forward-normalized discrete Fourier transform and spectral weights are::
 
-  With C₀ the equatorial circumference, the ith zonal circle has circumference
-    C(i) = C₀ Cos(π latitude[i] / 180).
-  Since data points occur at longitudes longitude[l], l = 0, ..., L - 1, the DFT
-  will measure spectra at zonal sampling frequencies
-    f(k, i) = longitude[k] / (C(i) 360), k = 0, ..., L // 2,
-  and corresponding wavelengths
-    λ(k, i) = 1 / f(k, i).
+    F[k] = (1 / L) Σₗ f[l] exp(-2πikl / L)
+    S[0] = C |F[0]|²
+    S[k] = 2 C |F[k]|²,  1 ≤ k ≤ floor(L / 2)
 
-  This choice of normalization ensures Parseval's relation for energy holds:
-  Supposing f[l] are sampled values of f(ℓ), where 0 < ℓ < C (meters) is a
-  coordinate on the circle. Then (C / L) is the spacing of longitudinal samples,
-  whence
-    ∫|f(ℓ)|² dℓ ≈ (C / L) Σₗ |f[l]|² = Σₖ S[k].
+  At latitude φ in degrees, C = C₀ cos(πφ / 180), where C₀ is the
+  equatorial circumference. For grid spacing Δx in meters, frequency is
+  k / (L Δx) and wavelength is its reciprocal.
 
-  If f has units β, then S has units of m β². For example, if f is
-  `u_component_of_wind`, with units (m / s), then S has units (m³ / s²). In
-  air with mass density ρ (kg / m³), this gives energy density at wavenumber k
-    ρ S[k] ~ (kg / m³) (m³ / s²) = kg / s²,
-  which is energy density (per unit area).
+  For a full circle with odd L, Parseval's identity gives::
+
+    (C / L) Σₗ |f[l]|² = Σₖ S[k]
+
+  For even L, the implementation also doubles the unpaired Nyquist term,
+  so this equality holds only if that term vanishes. If the input is wind
+  speed in m/s, the spectrum has units of m³/s².
   """
 
   variable_name: str

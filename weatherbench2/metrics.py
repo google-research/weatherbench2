@@ -615,15 +615,19 @@ class CRPS(EnsembleMetric):
   """Continuous Ranked Probability Score, averaged over space and time.
 
   Given ground truth scalar random variable Y, and two iid predictions X, X',
-  the Continuously Ranked Probability Score is defined as
+  the Continuous Ranked Probability Score is defined as::
+
     CRPS = E|X - Y| - 0.5 * E|X - X'|
-  where `E` is mathematical expectation, and |⋅| is absolute value. CRPS has a
+
+  Here E is mathematical expectation and ``|⋅|`` is absolute value. CRPS has a
   unique minimum when X is distributed the same as Y.
 
-  The associated spread/skill ratio is
+  The associated spread/skill ratio is::
+
     SS(CRPS) = E|X - X'| / E|X - Y|.
-  Assuming Y is non-constant, SS(CRPS) = 0 only when X is constant. Since X, X'
-  are independent, |X - Y| < |X - Y| + |X - Y|, and thus 0 ≤ SS(CRPS) < 2.
+
+  For positive skill, the triangle inequality gives an upper bound of 2:
+  ``|X - X'| ≤ |X - Y| + |X' - Y|``. The ratio is zero for a constant forecast.
   If X has the same distribution as Y, SS(CRPS) = 1. Caution, it is possible for
   SS(CRPS) = 1 even when X and Y have different distributions.
 
@@ -633,10 +637,12 @@ class CRPS(EnsembleMetric):
 
   In our case, each prediction is conditioned on the start time t. Given T
   different start times, this class estimates time and ensemble averaged
-  quantities for each tendency "V", producing entries
+  quantities for each tendency "V", producing entries::
+
     V_spread := (1 / T) Σₜ ‖Xₜ - Xₜ'‖
     V_skill  := (1 / T) Σₜ ‖Xₜ - Yₜ‖
     V_score  := V_skill - 0.5 * V_spread
+
   ‖⋅‖ is the area-averaged L1 norm. Estimation is done separately for each
   tendency, level, and lag time.
 
@@ -651,9 +657,10 @@ class CRPS(EnsembleMetric):
   position.
 
   References:
-  [Gneiting & Raftery, 2012], Strictly Proper Scoring Rules, Prediction, and
+
+  - [Gneiting & Raftery, 2012], Strictly Proper Scoring Rules, Prediction, and
     Estimation
-  [Zamo & Naveau, 2018], Estimation of the Continuous Ranked Probability Score
+  - [Zamo & Naveau, 2018], Estimation of the Continuous Ranked Probability Score
     with Limited Information and Applications to Ensemble Weather Forecasts.
   """
 
@@ -680,7 +687,7 @@ class CRPS(EnsembleMetric):
 
 @dataclasses.dataclass
 class CRPSSpread(EnsembleMetric):
-  """The spread measure associated with CRPS, E|X - X'|."""
+  """Expected absolute difference between two independent ensemble draws."""
 
   def compute_chunk(
       self,
@@ -1169,14 +1176,16 @@ class EnsembleStddevSqrtBeforeTimeAvg(EnsembleMetric):
   Most users will prefer to use EnsembleVariance and then take a square root in
   user code after running the evaluate script.
 
-  Given predictive ensemble Xₜ at times t = (1,..., T),
+  For a predictive ensemble Xₜ at T times, the metric is::
+
     EnsembleStddevSqrtBeforeTimeAvg := (1 / T) Σₜ ‖σ(Xₜ)‖
-  Above σ(Xₜ) is element-wise standard deviation, and ‖⋅‖ is an area-weighted
+
+  Here σ(Xₜ) is element-wise standard deviation, and ‖⋅‖ is an area-weighted
   L2 norm.
 
   Estimation is done separately for each tendency, level, and lag time.
-  Ensembles of size 1 lead SPREAD=0, otherwise the unbiased sample standard
-  deviation is used.
+  For ensembles of size one the spread is zero; larger ensembles use
+  the sample variance with a denominator of ensemble size minus one.
 
   This estimator has a slight amount of bias, since ‖σ(Xₜ)‖ has bias
   proportional to 1 / (ensemble_size * grid_size).
@@ -1277,14 +1286,13 @@ class EnsembleMeanRMSESqrtBeforeTimeAvg(EnsembleMetric):
   Most users will prefer to use EnsembleMeanMSE and then take a square root in
   user code after running the evaluate script.
 
-  Given ground truth Yₜ, and predictive ensemble Xₜ, both at times
-  t = (1,..., T),
-    EnsembleMeanRMSESqrtBeforeTimeAvg := (1 / T) Σₜ ‖Y - E(Xₜ)‖.
-  Above, `E` is ensemble average, and ‖⋅‖ is an area-weighted L2 norm.
+  For ground truth Yₜ and a predictive ensemble Xₜ at T times, the metric is::
+
+    EnsembleMeanRMSESqrtBeforeTimeAvg := (1 / T) Σₜ ‖Yₜ - E(Xₜ)‖
+
+  Here E is ensemble average, and ‖⋅‖ is an area-weighted L2 norm.
 
   Estimation is done separately for each tendency, level, and lag time.
-  Ensembles of size 1 lead SPREAD=0, otherwise the unbiased sample standard
-  deviation is used.
 
   Unfortunately, this estimator is biased since ‖Y - E(Xₜ)‖ has bias
   proportional to 1 / ensemble_size.
@@ -1407,31 +1415,38 @@ class EnergyScore(EnsembleMetric):
   """The Energy Score along with spread and skill parts.
 
   Given ground truth random vector Y, and two iid predictions X, X', the
-  Energy Score is defined as
+  Energy Score is defined as::
+
     ES = E‖X - Y‖ - 0.5 * E‖X - X'‖
-  where `E` is mathematical expectation, and ‖⋅‖ is a weighted L2 norm. ES has a
+
+  Here E is mathematical expectation and ‖⋅‖ is a weighted L2 norm. ES has a
   unique minimum when X is distributed the same as Y.
 
-  The associated spread/skill ratio is
+  The associated spread/skill ratio is::
+
     SS(ES) = E‖X - X'‖ / E‖X - Y‖.
-  Assuming Y is non-constant, SS(ES) = 0 only when X is constant. Since X, X'
-  are independent, ‖X - Y‖ < ‖X - Y‖ + ‖X - Y‖, and thus 0 ≤ SS(ES) < 2.
+
+  For positive skill, the triangle inequality gives an upper bound of 2:
+  ``‖X - X'‖ ≤ ‖X - Y‖ + ‖X' - Y‖``. The ratio is zero for a constant forecast.
   If X has the same distribution as Y, SS(ES) = 1. Caution, it is possible for
-  SS(CRPS) = 1 even when X and Y have different distributions.
+  SS(ES) = 1 even when X and Y have different distributions.
 
   In our case, each prediction is conditioned on the start time t. Given T
   different start times, this class estimates time and ensemble averaged
-  quantities for each tendency "V", producing entries
+  quantities for each tendency "V", producing entries::
+
     V_spread := (1 / T) Σₜ ‖Xₜ - Xₜ'‖
     V_skill  := (1 / T) Σₜ ‖Xₜ - Yₜ‖
     V_score  := V_skill - 0.5 * V_spread
+
   ‖⋅‖ is the area-averaged L2 norm. Estimation is done separately for each
   tendency, level, and lag time. So correlations between tendency/level/lag are
   ignored.
 
   If N ensemble members are available, we estimate the spread with N-1
   adjacent differences. This strikes a balance between memory usage and variance
-  reduction.
+  reduction::
+
     E‖Xₜ - Xₜ'‖ ≈ (1 / (N-1)) Σₙ ‖Xₜ[n] - Xₜ[n+1]‖
 
   So long as 2 or more ensemble members are used, the estimates of spread, skill
@@ -1442,7 +1457,8 @@ class EnergyScore(EnsembleMetric):
   position.
 
   References:
-  [Gneiting & Raftery, 2012], Strictly Proper Scoring Rules, Prediction, and
+
+  - [Gneiting & Raftery, 2012], Strictly Proper Scoring Rules, Prediction, and
     Estimation
   """
 
@@ -1904,13 +1920,14 @@ class RankHistogram(EnsembleMetric):
   rank histograms. The histograms will have K+1 bins, and are indexed by 'bin'.
 
   This class also allows aggregation of the bins into num_bins ≤ K + 1 provided
-  num_bins evently divides K + 1. This reduces the size of output files, but is
+  num_bins evenly divides K + 1. This reduces the size of output files, but is
   equivalent to averaging default results along the 'bin' dimension.
 
   If these one-hot encodings are averaged over N times, a well calibrated
   forecast should contain roughly equal values in the bins. The bin variance
   will be (num_bins - 1) / (N num_bins²). Since the expected value is
-  1 / num_bins, the relative error is
+  1 / num_bins, the relative error is::
+
     Sqrt(variance) / expected = Sqrt((num_bins - 1) / N).
 
   NaN values are treated as larger than any other. The skipna kwarg is ignored.
