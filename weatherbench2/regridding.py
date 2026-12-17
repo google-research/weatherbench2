@@ -500,8 +500,19 @@ def _conservative_longitude_weights(
   return weights
 
 
+@dataclasses.dataclass(frozen=True)
 class ConservativeRegridder(Regridder):
-  """Regrid with linear conservative regridding."""
+  """Regrid with linear conservative regridding.
+
+  Attributes:
+    skipna: if True (default), NaN source values are skipped and the weights of
+      the remaining source cells are renormalized, like np.nanmean. A target
+      cell is NaN only if all source cells overlapping it are NaN. If False, a
+      target cell is NaN if any source cell overlapping it is NaN, e.g., every
+      coarse cell touching land for a sea-only field.
+  """
+
+  skipna: bool = dataclasses.field(default=True, kw_only=True)
 
   @functools.partial(jax.jit, static_argnums=0)
   def _mean(self, field: Array) -> jax.Array:
@@ -534,4 +545,17 @@ class ConservativeRegridder(Regridder):
     count = self._mean(jnp.logical_not(nulls))
     return total / count  # intentionally NaN if count == 0
 
-  regrid_array = _nanmean
+  @functools.partial(jax.jit, static_argnums=0)
+  def _mean_propagating_nans(self, field: Array) -> jax.Array:
+    """Compute cell-averages that are NaN if any overlapping value is NaN."""
+    # _mean(field) alone would also give NaN there, but with dense weights
+    # 0 * NaN spreads each NaN to every target cell in its row and column.
+    nulls = jnp.isnan(field)
+    total = self._mean(jnp.where(nulls, 0, field))
+    touched = self._mean(nulls) > 0
+    return jnp.where(touched, jnp.nan, total)
+
+  def regrid_array(self, field: Array) -> jax.Array:
+    if self.skipna:
+      return self._nanmean(field)
+    return self._mean_propagating_nans(field)
