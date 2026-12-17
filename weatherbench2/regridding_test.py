@@ -410,6 +410,56 @@ class RegriddingTest(parameterized.TestCase):
     self.assertEqual(np.isnan(actual).any(), expect_nans)
     np.testing.assert_allclose(actual[~np.isnan(actual)], 1.0, atol=1e-6)
 
+  def test_conservative_regridder_skipna(self):
+    # 6 x 4 source cells onto 3 x 2 target cells, (longitude, latitude). Each
+    # target cell covers a 2 x 2 block of source cells with one value.
+    source_grid = regridding.Grid(
+        longitudes=np.array([30.0, 90.0, 150.0, 210.0, 270.0, 330.0]),
+        latitudes=np.array([-60.0, -20.0, 20.0, 60.0]),
+        includes_poles=False,
+        periodic=True,
+    )
+    target_grid = regridding.Grid(
+        longitudes=np.array([60.0, 180.0, 300.0]),
+        latitudes=np.array([-40.0, 40.0]),
+        includes_poles=False,
+        periodic=True,
+    )
+    blocks = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    field = np.kron(blocks, np.ones((2, 2)))
+    field[0, 0] = np.nan  # one missing source cell, in target cell (0, 0)
+
+    skipped = regridding.ConservativeRegridder(
+        source_grid, target_grid
+    ).regrid_array(field)
+    propagated = regridding.ConservativeRegridder(
+        source_grid, target_grid, skipna=False
+    ).regrid_array(field)
+
+    # skipna=True renormalizes over the three valid source cells
+    np.testing.assert_allclose(skipped, blocks, rtol=1e-6)
+    # skipna=False makes only the target cell touching the NaN missing
+    expected = np.array([[np.nan, 2.0], [3.0, 4.0], [5.0, 6.0]])
+    np.testing.assert_allclose(propagated, expected, rtol=1e-6)
+
+  def test_conservative_regridder_skipna_matches_without_nans(self):
+    source_grid = regridding.Grid.from_degrees(
+        lon=np.linspace(0, 360, 36, endpoint=False),
+        lat=np.linspace(-90, 90, 19),
+    )
+    target_grid = regridding.Grid.from_degrees(
+        lon=np.linspace(0, 360, 12, endpoint=False),
+        lat=np.linspace(-90, 90, 7),
+    )
+    field = np.random.default_rng(0).normal(size=source_grid.shape)
+    skipped = regridding.ConservativeRegridder(
+        source_grid, target_grid
+    ).regrid_array(field)
+    propagated = regridding.ConservativeRegridder(
+        source_grid, target_grid, skipna=False
+    ).regrid_array(field)
+    np.testing.assert_allclose(propagated, skipped, rtol=1e-6)
+
   @parameterized.named_parameters(
       {
           'testcase_name': 'bilinear',
