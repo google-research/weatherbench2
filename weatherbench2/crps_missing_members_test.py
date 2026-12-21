@@ -38,6 +38,8 @@ class MissingEnsembleMembersTest(parameterized.TestCase):
 
   @parameterized.product(
       values=(
+          (np.nan,),
+          (1.0,),
           (0.0, 2.0, np.nan),
           (1.0, 3.0, np.nan),
           (1.0, np.nan, np.nan),
