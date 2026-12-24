@@ -15,6 +15,9 @@
 import os
 
 from absl.testing import absltest
+import dask
+import dask.array as da
+import numpy as np
 from weatherbench2 import config
 from weatherbench2 import evaluation
 from weatherbench2 import metrics
@@ -26,6 +29,29 @@ import xarray
 
 
 class EvaluationTest(absltest.TestCase):
+
+  def test_decode_pressure_levels_reads_only_the_requested_level(self):
+    reads = []
+
+    @dask.delayed
+    def read_field(value):
+      reads.append(value)
+      return np.full(2, value, dtype=np.float32)
+
+    forecast = xarray.Dataset({
+        f'temperature_{level}': (
+            'x', da.from_delayed(read_field(level), shape=(2,), dtype=np.float32)
+        )
+        for level in [850, 500, 1000]
+    })
+    forecast.temperature_850.encoding['scale_factor'] = 0.1
+    with dask.config.set(scheduler='synchronous'):
+      decoded = evaluation._decode_pressure_level_suffixes(forecast)
+      self.assertEmpty(reads)
+      self.assertEmpty(decoded.temperature.encoding)
+      np.testing.assert_array_equal(decoded.level, [500, 850, 1000])
+      np.testing.assert_array_equal(decoded.temperature.sel(level=500), [500, 500])
+    self.assertEqual(reads, [500])
 
   def test_in_memory_and_beam_consistency(self):
     selection = config.Selection(
