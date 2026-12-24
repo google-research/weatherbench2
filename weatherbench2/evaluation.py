@@ -71,7 +71,7 @@ def _ensure_nonempty(dataset: xr.Dataset, message: str = '') -> None:
 
 def _decode_pressure_level_suffixes(forecast: xr.Dataset) -> xr.Dataset:
   """Decode forecast dataset with pressure level as suffix into level dim."""
-  das = []
+  by_name: dict[str, list[xr.DataArray]] = {}
   if hasattr(forecast, 'channel'):
     forecast = forecast['forecast'].to_dataset('channel')
 
@@ -83,7 +83,27 @@ def _decode_pressure_level_suffixes(forecast: xr.Dataset) -> xr.Dataset:
     if var.split('_')[-1].isdigit():  # Check for pressure level suffix
       da = da.assign_coords(level=int(var.split('_')[-1]))
       da = da.rename('_'.join(var.split('_')[:-1])).expand_dims({'level': 1})
-    das.append(da)
+    by_name.setdefault(da.name, []).append(da)
+
+  das = []
+  for name, fields in by_name.items():
+    if len(fields) > 1 and name not in forecast and all(
+        field.dtype.kind in 'fc' for field in fields
+    ):
+      levels = [field.level.item() for field in fields]
+      if len(set(levels)) == len(levels):
+        # Disjoint pressure levels need concatenation, not a merge that reads
+        # every forecast payload to check whether its values conflict.
+        combined = xr.concat(
+            fields, dim='level', coords='minimal', compat='no_conflicts',
+            join='outer', combine_attrs='override',
+        )
+        # A single channel's storage encoding does not describe all levels.
+        combined.encoding.clear()
+        das.append(combined.sortby('level'))
+        continue
+    # Preserve conflict checks and the existing dtype promotion for other inputs.
+    das.extend(fields)
 
   ds = xr.merge(das)
   logging.info(f'Merged forecast: {ds}')
